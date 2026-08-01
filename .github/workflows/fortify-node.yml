@@ -1,0 +1,79 @@
+name: Fortify Node.js SAST Scan
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  fortify-sast:
+    runs-on: self-hosted
+
+    steps:
+      # Checkout source code
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      # Verify Node.js installation
+      - name: Verify Node.js
+        run: node -v
+
+      # Verify npm installation
+      - name: Verify npm
+        run: npm -v
+
+      # Install project dependencies
+      - name: Install Dependencies
+        run: npm install
+
+      # Verify ScanCentral Client
+      - name: Verify ScanCentral
+        run: scancentral -v
+
+      # Verify Fortify Client
+      - name: Verify Fortify Client
+        run: fortifyclient --version
+
+      # Verify ScanCentral Controller
+      - name: Verify Controller
+        run: curl http://192.168.20.18:8180/scancentral-ctrl/
+
+      # Run Fortify SAST Scan
+      - name: Run Fortify Scan
+        shell: cmd
+        run: |
+          scancentral ^
+            -url http://192.168.20.18:8180/scancentral-ctrl ^
+            start ^
+            -bt none ^
+            -block ^
+            -o ^
+            -application node-vulnerable-app ^
+            -version 1.0 ^
+            -f C:\Fortify\Results\node-vulnerable-app.fpr
+
+      # Verify that the FPR file exists
+      - name: Verify FPR
+        shell: cmd
+        run: |
+          if exist C:\Fortify\Results\node-vulnerable-app.fpr (
+            echo FPR Generated Successfully
+          ) else (
+            echo FPR NOT FOUND
+            exit /b 1
+          )
+
+      # Upload FPR to SSC
+      - name: Upload FPR to SSC
+        shell: cmd
+        run: |
+          fortifyclient uploadFPR ^
+            -url=${{ secrets.SSC_URL }} ^
+            -authtoken=${{ secrets.SSC_TOKEN }} ^
+            -file=C:\Fortify\Results\node-vulnerable-app.fpr ^
+            -application=node-vulnerable-app ^
+            -applicationVersion=1.0
+
+      # Workflow completed
+      - name: Completed
+        run: echo Fortify Scan and SSC Upload Completed Successfully!
